@@ -1,2 +1,5 @@
 .DS_Store
 *.log
+
+# ---- 发布签名与私密凭据（严禁提交）----
+private-signing/
