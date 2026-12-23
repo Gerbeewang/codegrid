@@ -31,3 +31,6 @@ desktop.ini
 *.log
 *.hprof
 *.tmp
+
+# 本地打包输出（APK 由构建产生，不入库）
+dist/
