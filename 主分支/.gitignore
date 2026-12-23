@@ -1,0 +1,33 @@
+# ---- 本地配置与签名（严禁提交）----
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# ---- 构建产物 ----
+build/
+app/build/
+.gradle/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# ---- IDE ----
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+out/
+
+# ---- 系统垃圾 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 日志与临时文件 ----
+*.log
+*.hprof
+*.tmp

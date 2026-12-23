@@ -1,0 +1,110 @@
+# 码格 CodeGrid
+
+开源、通用、纯本地离线运行的 Android 库存管理 App。
+
+「条形码作为精准核验依据 + 实拍图片作为视觉封面」——一个轻量级单机出入库工具，
+适合个人 / 小微仓库的收银核对与库存管理。
+
+## 特性
+
+- **纯本地离线**：无后端服务器、无登录、无广告，所有数据仅保存在本机。
+- **货架总览**：2/3 列卡片网格，实拍封面 + 库存角标，低库存自动标红；
+  搜索（名称 / 备注 / 条码）、筛选（全部 / 现货 / 低库存 / 已售罄）；
+  卡片底部大号 `-` / `+` 直接增减 1，点击库存数字直接输入目标数量。
+- **入库**：进入即扫码，老 SKU 弹出 BottomSheet 快捷补货（+1/+5/+10/手动输入），
+  新 SKU 自动进入建档页（拍封面 / 相册选图 + 初始数量 + 名称 / 备注 / 条码）。
+- **出库**：连续扫码核销，自动 -1 并弹出底部浮条；库存为 0 时弹窗
+  （强行扣减 / 取消）；未找到条码提醒；同条码 1.8 秒防抖；声音 + 震动反馈可关闭。
+- **流水记录**：按时间倒序显示全部操作，支持逐条撤销并自动回滚库存。
+- **设置**：低库存阈值（默认 3）、声音 / 震动开关、货架列数（2/3）、
+  商品 CSV / 流水 CSV / 完整 JSON 备份导出。
+- **检查更新**：应用内从 GitHub Releases 检查新版本，自动下载 APK 并调起覆盖安装。
+- **请作者喝一杯咖啡**：微信支付 / 支付宝收款码。
+
+## 技术栈
+
+- Kotlin + Jetpack Compose + Material 3
+- Room (SQLite)：`items` 商品表、`stock_logs` 流水表
+- CameraX + ML Kit Barcode Scanning（EAN-13 / UPC / JAN / CODE-128 / 二维码等）
+- DataStore Preferences 保存设置
+- 封面图保存到 App 私有目录 `filesDir/covers/`，自动缩放到宽度 720px、JPEG 质量 80%
+- minSdk 26（Android 8.0），targetSdk 35（Android 15）
+
+## 项目结构
+
+```
+主分支/
+├── app/
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── java/com/codegrid/app/
+│       │   ├── CodeGridApp.kt            # Application，单例依赖
+│       │   ├── MainActivity.kt
+│       │   ├── data/                     # Room Entity / Dao / Database / Repository
+│       │   ├── settings/                 # DataStore 设置
+│       │   ├── update/                   # GitHub Release 检查更新 + 下载安装
+│       │   ├── util/                     # 封面压缩、导出、反馈音效/震动
+│       │   └── ui/
+│       │       ├── AppNavigation.kt      # 底部 4 Tab + 路由
+│       │       ├── shelf/                # 货架
+│       │       ├── inbound/              # 入库 + 新建商品
+│       │       ├── outbound/             # 出库
+│       │       ├── item/                 # 商品详情 / 编辑
+│       │       ├── logs/                 # 流水记录
+│       │       ├── settings/             # 设置
+│       │       ├── support/              # 请作者喝咖啡
+│       │       ├── scanner/              # CameraX 扫码 + 权限引导
+│       │       └── components/           # 通用组件
+│       └── res/                          # 图标、收款码图片、资源
+├── build.gradle.kts
+├── settings.gradle.kts
+└── gradlew
+```
+
+## 编译运行
+
+### 环境要求
+
+- Android Studio（推荐 Ladybug 或更高）
+- JDK 17
+- Android SDK 35（compileSdk 35）
+
+### 命令行编译
+
+```bash
+cd 主分支
+
+# 生成 Debug APK（产物在 app/build/outputs/apk/debug/app-debug.apk）
+./gradlew assembleDebug
+
+# 运行单元测试
+./gradlew testDebugUnitTest
+```
+
+### Android Studio
+
+1. 打开 `主分支/` 目录作为工程根。
+2. 等待 Gradle Sync 完成。
+3. 连接 Android 8.0 及以上设备或启动模拟器，点击 Run。
+
+## 发布新版（应用内更新前提）
+
+应用内「检查更新」读取仓库 `Gerbeewang/codegrid` 的最新 Release。
+发布新版本时：
+
+1. 修改 `app/build.gradle.kts` 的 `versionCode` +1、`versionName` 递增；
+2. 打 tag 并创建 GitHub Release（tag 名形如 `v0.2.0`）；
+3. 在 Release 附件中上传 APK（文件名以 `.apk` 结尾）。
+
+> 注意：`AppUpdater.REPO` 目前为 `Gerbeewang/codegrid`，如仓库名有变化请同步修改。
+
+## 数据与隐私
+
+- 所有商品、流水、封面图片仅保存在本机 App 私有目录。
+- 不申请存储权限；相册选图使用系统 Photo Picker；导出使用系统文档选择器。
+- 唯一的联网行为是用户主动点击「检查更新」时请求 GitHub API。
+
+## 开源协议
+
+MIT License

@@ -1,0 +1,140 @@
+package com.codegrid.app.ui.scanner
+
+import android.annotation.SuppressLint
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
+
+/**
+ * CameraX 实时扫码预览 + ML Kit 条形码识别。
+ *
+ * 支持一维码（EAN-13、UPC、JAN、CODE-128 等）与二维码。
+ * 识别到条码后回调 [onBarcodeScanned]；由调用方负责防抖与去重。
+ * 预览在组合销毁时自动解绑并关闭分析线程，避免重复扫描时泄漏。
+ */
+@SuppressLint("UnsafeOptInUsageError")
+@Composable
+fun BarcodeScannerPreview(
+    modifier: Modifier = Modifier,
+    onBarcodeScanned: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnScanned = rememberUpdatedCallback(onBarcodeScanned)
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    val scanner = remember {
+        BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(
+                    Barcode.FORMAT_EAN_13,
+                    Barcode.FORMAT_EAN_8,
+                    Barcode.FORMAT_UPC_A,
+                    Barcode.FORMAT_UPC_E,
+                    Barcode.FORMAT_CODE_128,
+                    Barcode.FORMAT_CODE_39,
+                    Barcode.FORMAT_QR_CODE,
+                    Barcode.FORMAT_DATA_MATRIX
+                )
+                .build()
+        )
+    }
+
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
+        factory = { ctx ->
+            val previewView = PreviewView(ctx).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+            }
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+
+            cameraProviderFuture.addListener({
+                try {
+                    val cameraProvider = cameraProviderFuture.get()
+                    val preview = Preview.Builder().build().also {
+                        it.setSurfaceProvider(previewView.surfaceProvider)
+                    }
+                    val analysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    analysis.setAnalyzer(executor) { imageProxy ->
+                        processImage(imageProxy, scanner) { raw ->
+                            if (raw.isNotBlank()) currentOnScanned(raw)
+                        }
+                    }
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                        analysis
+                    )
+                } catch (_: Exception) {
+                }
+            }, ContextCompat.getMainExecutor(ctx))
+
+            previewView
+        },
+        update = { /* 回调通过 rememberUpdatedCallback 始终指向最新值 */ }
+    )
+
+    DisposableEffect(lifecycleOwner) {
+        onDispose {
+            try {
+                ProcessCameraProvider.getInstance(context).get().unbindAll()
+            } catch (_: Exception) {
+            }
+            try {
+                scanner.close()
+            } catch (_: Exception) {
+            }
+            executor.shutdown()
+        }
+    }
+}
+
+/** 让扫码回调始终指向最新的 lambda，避免重组后拿到过期捕获。 */
+@Composable
+private fun rememberUpdatedCallback(callback: (String) -> Unit): (String) -> Unit {
+    val ref = remember { arrayOfNulls<(String) -> Unit>(1) }
+    ref[0] = callback
+    return remember { { value: String -> ref[0]?.invoke(value) } }
+}
+
+private fun processImage(
+    imageProxy: ImageProxy,
+    scanner: com.google.mlkit.vision.barcode.BarcodeScanner,
+    onResult: (String) -> Unit
+) {
+    val mediaImage = imageProxy.image
+    if (mediaImage == null) {
+        imageProxy.close()
+        return
+    }
+    val image = InputImage.fromMediaImage(
+        mediaImage,
+        imageProxy.imageInfo.rotationDegrees
+    )
+    scanner.process(image)
+        .addOnSuccessListener { barcodes ->
+            val first = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }
+            first?.rawValue?.let(onResult)
+        }
+        .addOnCompleteListener { imageProxy.close() }
+}

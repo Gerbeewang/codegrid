@@ -1,0 +1,427 @@
+package com.codegrid.app.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.update.AppUpdater
+import com.codegrid.app.update.UpdateInstaller
+import com.codegrid.app.util.ExportUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 设置页：流水入口、低库存阈值、声音/震动开关、数据导出备份、检查更新、请作者喝咖啡。
+ */
+@Composable
+fun SettingsScreen(
+    viewModel: AppViewModel,
+    onOpenLogs: () -> Unit,
+    onOpenSupport: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val threshold by viewModel.lowStockThreshold.collectAsStateWithLifecycle()
+    val sound by viewModel.soundEnabled.collectAsStateWithLifecycle()
+    val vibrate by viewModel.vibrateEnabled.collectAsStateWithLifecycle()
+    val gridColumns by viewModel.gridColumns.collectAsStateWithLifecycle()
+
+    var showThresholdDialog by remember { mutableStateOf(false) }
+    var messageDialog by remember { mutableStateOf<String?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var pendingRelease by remember { mutableStateOf<AppUpdater.ReleaseInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    // 导出：使用系统「另存为」文档选择器，用户自己选择保存位置，无需存储权限。
+    var exportKind by remember { mutableStateOf("") }
+    var exportContent by remember { mutableStateOf("") }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(exportContent.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(context, "已导出", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+        exportKind = ""
+    }
+
+    fun startExport(fileName: String, mime: String, content: () -> String) {
+        exportContent = content()
+        val launcherMime = exportLauncher
+        // CreateDocument 的 mime 在注册时固定，text/plain 也允许写入 csv/json 内容
+        try {
+            launcherMime.launch(fileName)
+        } catch (e: Exception) {
+            Toast.makeText(context, "无法启动保存：${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = "设置",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+
+        // 流水记录
+        SettingsCard {
+            SettingsRow(
+                icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                title = "出入库流水",
+                subtitle = "查看全部操作记录，支持撤销",
+                onClick = onOpenLogs
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 库存与显示
+        SettingsCard {
+            SettingsRow(
+                icon = null,
+                title = "低库存预警阈值",
+                subtitle = "低于该数量时货架标红（当前 $threshold）",
+                onClick = { showThresholdDialog = true }
+            )
+            SettingsRow(
+                icon = null,
+                title = "货架每行卡片数",
+                subtitle = "当前 $gridColumns 列",
+                onClick = {
+                    scope.launch {
+                        viewModel.settings.setGridColumns(if (gridColumns == 2) 3 else 2)
+                    }
+                }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 反馈开关
+        SettingsCard {
+            SettingsSwitchRow(
+                title = "扫码声音提示",
+                subtitle = "扫码成功 / 失败时播放提示音",
+                checked = sound,
+                onCheckedChange = { scope.launch { viewModel.settings.setSoundEnabled(it) } }
+            )
+            SettingsSwitchRow(
+                title = "震动反馈",
+                subtitle = "扫码成功 / 失败时震动",
+                checked = vibrate,
+                onCheckedChange = { scope.launch { viewModel.settings.setVibrateEnabled(it) } }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 导出与备份
+        SettingsCard {
+            SettingsRow(
+                icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                title = "导出商品 CSV",
+                subtitle = "导出当前全部商品为表格（Excel/WPS 可打开）",
+                onClick = {
+                    scope.launch {
+                        val items = viewModel.repository.getAllItemsOnce()
+                        startExport("codegrid_items.csv", "text/csv") { ExportUtil.itemsToCsv(items) }
+                    }
+                }
+            )
+            SettingsRow(
+                icon = null,
+                title = "导出流水 CSV",
+                subtitle = "导出全部出入库流水为表格",
+                onClick = {
+                    scope.launch {
+                        val logs = viewModel.repository.getAllLogsOnce()
+                        startExport("codegrid_logs.csv", "text/csv") { ExportUtil.logsToCsv(logs) }
+                    }
+                }
+            )
+            SettingsRow(
+                icon = null,
+                title = "导出完整备份 JSON",
+                subtitle = "商品 + 流水完整数据备份",
+                onClick = {
+                    scope.launch {
+                        val items = viewModel.repository.getAllItemsOnce()
+                        val logs = viewModel.repository.getAllLogsOnce()
+                        startExport("codegrid_backup.json", "application/json") {
+                            ExportUtil.backupToJson(items, logs)
+                        }
+                    }
+                }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 关于与更新
+        SettingsCard {
+            SettingsRow(
+                icon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
+                title = when {
+                    checkingUpdate -> "正在检查更新…"
+                    downloading -> "下载中 ${(downloadProgress * 100).toInt()}%"
+                    else -> "检查更新"
+                },
+                subtitle = "当前版本 v${viewModel.versionName}",
+                onClick = {
+                    if (checkingUpdate || downloading) return@SettingsRow
+                    checkingUpdate = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            AppUpdater.checkLatest(viewModel.versionName)
+                        }
+                        checkingUpdate = false
+                        when (result) {
+                            is AppUpdater.Result.UpToDate ->
+                                Toast.makeText(context, "已是最新版本 v${viewModel.versionName}", Toast.LENGTH_SHORT).show()
+                            is AppUpdater.Result.Error ->
+                                messageDialog = result.message
+                            is AppUpdater.Result.HasUpdate -> {
+                                pendingRelease = result.info
+                                showUpdateDialog = true
+                            }
+                        }
+                    }
+                }
+            )
+            SettingsRow(
+                icon = { Icon(Icons.Rounded.Coffee, contentDescription = null) },
+                title = "请作者喝一杯咖啡",
+                subtitle = "如果码格对你有帮助，欢迎支持作者",
+                onClick = onOpenSupport
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "码格 CodeGrid · 纯本地离线库存管理\n所有数据仅保存在本设备，不联网、无登录、无广告",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (showThresholdDialog) {
+        ThresholdDialog(
+            current = threshold,
+            onDismiss = { showThresholdDialog = false },
+            onConfirm = { value ->
+                showThresholdDialog = false
+                scope.launch { viewModel.settings.setLowStockThreshold(value) }
+            }
+        )
+    }
+
+    messageDialog?.let { message ->
+        AlertDialog(
+            onDismissRequest = { messageDialog = null },
+            title = { Text("提示") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { messageDialog = null }) { Text("确定") } }
+        )
+    }
+
+    val release = pendingRelease
+    if (showUpdateDialog && release != null) {
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            title = { Text("发现新版本 v${release.version}") },
+            text = { Text(release.notes.ifBlank { "是否立即下载并安装？" }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUpdateDialog = false
+                    if (!UpdateInstaller.canInstall(context)) {
+                        Toast.makeText(context, "请先允许本应用安装更新，授权后请重新检查更新", Toast.LENGTH_LONG).show()
+                        UpdateInstaller.openInstallPermissionSettings(context)
+                        return@TextButton
+                    }
+                    downloading = true
+                    downloadProgress = 0f
+                    scope.launch {
+                        try {
+                            val apk = withContext(Dispatchers.IO) {
+                                UpdateInstaller.downloadApk(context, release) { downloaded, total ->
+                                    if (total > 0) downloadProgress = downloaded.toFloat() / total
+                                }
+                            }
+                            downloading = false
+                            UpdateInstaller.installApk(context, apk)
+                        } catch (e: Exception) {
+                            downloading = false
+                            messageDialog = "下载失败：${e.message}"
+                        }
+                    }
+                }) { Text("立即更新") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateDialog = false }) { Text("稍后") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: (@Composable () -> Unit)?,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            icon()
+            Spacer(Modifier.size(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ThresholdDialog(
+    current: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var text by remember(current) { mutableStateOf(current.toString()) }
+    val parsed = text.toIntOrNull()
+    val valid = parsed != null && parsed >= 0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("低库存预警阈值") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { input ->
+                    if (input.all { it.isDigit() } && input.length <= 5) text = input
+                },
+                label = { Text("低于该数量时标红") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { parsed?.let(onConfirm) }, enabled = valid) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}

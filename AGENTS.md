@@ -22,40 +22,41 @@
 ## 项目专属信息（复制后按项目填写）
 
 ### 项目简介
-- 是什么：
-- 给谁用：
+- 是什么：码格（CodeGrid），开源、通用、纯本地离线运行的 Android 库存管理 App（条码核验 + 实拍封面）。
+- 给谁用：个人 / 小微仓库的单机出入库与库存核对。
 
 ### 技术栈
-- 语言 / 框架：
-- 包管理器：
-- 运行环境：
+- 语言 / 框架：Kotlin 2.0.21 + Jetpack Compose（BOM 2025.02.00）+ Material 3
+- 包管理器：Gradle 8.13（Kotlin DSL），AGP 8.9.1，KSP 2.0.21-1.0.28
+- 运行环境：Android minSdk 26 / targetSdk 35，JDK 17
+- 数据库：Room 2.7.1；设置：DataStore Preferences 1.1.4；扫码：CameraX 1.4.2 + ML Kit Barcode 17.3.0；图片：Coil 2.7.0
 
 ### 常用命令
-- 安装依赖：
-- 本地运行：
-- 测试：
-- 构建：
-- 代码检查 / 格式化：
+- 安装依赖：Gradle 自动处理（本机 `~/.local/opt/android-sdk`、`~/.local/opt/jdk17`）
+- 本地运行：`cd 主分支 && ./gradlew installDebug`
+- 测试：`cd 主分支 && ./gradlew testDebugUnitTest`
+- 构建：`cd 主分支 && ./gradlew assembleDebug`（产物 `app/build/outputs/apk/debug/app-debug.apk`）
+- 代码检查 / 格式化：`./gradlew lintDebug`
 
 ### 目录结构
-- `src/`：
-- 配置文件：
+- `主分支/`：Android Studio 工程根（`app/src/main/java/com/codegrid/app/` 下按 data/settings/update/util/ui 分包）
+- `主分支/app/build.gradle.kts`：版本号 `versionName` / `versionCode` 写在这里
 
 ### 代码约定
-- 命名：
-- 错误处理：
-- 日志：
+- 命名：包名 `com.codegrid.app`；Compose 页面 `XxxScreen`，组件 `XxxCard`/`XxxDialog`
+- 错误处理：仓库层返回 `OpResult`（Ok/NotFound/Error），页面用 Toast 提示
+- 日志：不引入日志库，关键失败用 Toast 或静默兜底（扫码/权限）
 
 ### 禁止事项
-- 不要修改：
-- 不要提交 / 不要外泄：
+- 不要修改：不要提交 `build/`、`.gradle/`、`local.properties`、`keystore.properties`、`*.jks`
+- 不要提交 / 不要外泄：签名密钥、API Key
 
 ### 提交规范
-- commit message 格式：
+- commit message 格式：`type: 中文简述`（如 `feat: 实现出库连续扫码`）
 
 ### 完成标准（DoD）
-- 需要跑通：
-- 需要验证：
+- 需要跑通：`./gradlew assembleDebug` 与 `./gradlew testDebugUnitTest`
+- 需要验证：功能变更后实际装机/模拟器点一遍对应页面
 
 ### 项目特殊规则（AI 自行维护）
 
@@ -64,3 +65,6 @@
 - （暂无）
 - 仓库根目录为 `码格/`（存放 AGENTS.md、.gitignore 与 git 元数据）；所有 main 分支代码一律放在 `主分支/` 文件夹内，根目录不直接放业务代码。
 - `.DS_Store` 已加入 `.gitignore`，不提交。
+- 应用内「检查更新」指向 GitHub 仓库 `Gerbeewang/codegrid`（`AppUpdater.REPO`）；发新版必须建 Release 并上传 `.apk` 附件，tag 用 `vX.Y.Z`。
+- 本机没有 Android Studio / 模拟器时，用 `JAVA_HOME=~/.local/opt/jdk17/Contents/Home ANDROID_HOME=~/.local/opt/android-sdk ./gradlew assembleDebug` 验证编译，JDK/SDK 装在 `~/.local/opt/`。
+- 请作者喝咖啡二维码资源在 `app/src/main/res/drawable-nodpi/qr_wechat_pay.jpg` 与 `qr_alipay.jpg`。
