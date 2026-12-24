@@ -185,4 +185,17 @@ class StockRepository(
             itemDao.deleteById(id)
         }
     }
+
+    /**
+     * 用导入的备份整体替换本机数据（商品 + 流水）。
+     * 先清空流水再清空商品，避免外键约束；全部在同一事务里完成。
+     */
+    suspend fun replaceAll(items: List<Item>, logs: List<StockLog>) {
+        db.withTransaction {
+            logDao.clearAll()
+            itemDao.clearAll()
+            if (items.isNotEmpty()) itemDao.insertAll(items)
+            if (logs.isNotEmpty()) logDao.insertAll(logs)
+        }
+    }
 }

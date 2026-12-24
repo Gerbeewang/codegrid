@@ -40,4 +40,10 @@ interface ItemDao {
 
     @Query("UPDATE items SET stock = :stock, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateStock(id: Long, stock: Int, updatedAt: Long)
+
+    @Query("DELETE FROM items")
+    suspend fun clearAll()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<Item>)
 }

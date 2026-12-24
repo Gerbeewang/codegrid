@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -60,6 +61,7 @@ import com.codegrid.app.ui.AppViewModel
 import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.update.AppUpdater
 import com.codegrid.app.update.UpdateInstaller
+import com.codegrid.app.util.BackupUtil
 import com.codegrid.app.util.ExportUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,33 +95,70 @@ fun SettingsScreen(
     var showUpdateDialog by remember { mutableStateOf(false) }
 
     // 导出：使用系统「另存为」文档选择器，用户自己选择保存位置，无需存储权限。
-    var exportKind by remember { mutableStateOf("") }
-    var exportContent by remember { mutableStateOf("") }
+    // CreateDocument 的 mime 在注册时固定，这里统一用 */*，文件名决定保存类型（.csv / .zip）。
+    var exportFileName by remember { mutableStateOf("") }
+    var exportWriter by remember { mutableStateOf<((java.io.OutputStream) -> Unit)?>(null) }
+    var exportingBackup by remember { mutableStateOf(false) }
+    var importingBackup by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
+        ActivityResultContracts.CreateDocument("*/*")
     ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(exportContent.toByteArray(Charsets.UTF_8))
+        val writer = exportWriter
+        val fileName = exportFileName
+        exportWriter = null
+        exportFileName = ""
+        if (uri != null && writer != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out -> writer(out) }
+                    }
+                    Toast.makeText(context, "已导出 $fileName", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    exportingBackup = false
                 }
-                Toast.makeText(context, "已导出", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_LONG).show()
             }
+        } else {
+            exportingBackup = false
         }
-        exportKind = ""
     }
 
-    fun startExport(fileName: String, mime: String, content: () -> String) {
-        exportContent = content()
-        val launcherMime = exportLauncher
-        // CreateDocument 的 mime 在注册时固定，text/plain 也允许写入 csv/json 内容
+    fun startExport(fileName: String, writer: (java.io.OutputStream) -> Unit) {
+        exportFileName = fileName
+        exportWriter = writer
         try {
-            launcherMime.launch(fileName)
+            exportLauncher.launch(fileName)
         } catch (e: Exception) {
+            exportWriter = null
+            exportingBackup = false
             Toast.makeText(context, "无法启动保存：${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // 导入：系统文件选择器选码格导出的 .zip 备份包（不申请存储权限）
+    var pendingImport by remember { mutableStateOf<BackupUtil.ImportResult?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                importingBackup = true
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            BackupUtil.importBackup(context, input)
+                        } ?: BackupUtil.ImportResult(false, emptyList(), emptyList(), 0, "无法读取所选文件")
+                    } catch (e: Exception) {
+                        BackupUtil.ImportResult(false, emptyList(), emptyList(), 0, "读取失败：${e.message}")
+                    }
+                }
+                importingBackup = false
+                if (result.ok) pendingImport = result else messageDialog = result.error ?: "导入失败"
+            }
         }
     }
 
@@ -213,7 +252,9 @@ fun SettingsScreen(
                 onClick = {
                     scope.launch {
                         val items = viewModel.repository.getAllItemsOnce()
-                        startExport("codegrid_items.csv", "text/csv") { ExportUtil.itemsToCsv(items) }
+                        startExport("codegrid_items.csv") { out ->
+                            out.write(ExportUtil.itemsToCsv(items).toByteArray(Charsets.UTF_8))
+                        }
                     }
                 }
             )
@@ -224,20 +265,66 @@ fun SettingsScreen(
                 onClick = {
                     scope.launch {
                         val logs = viewModel.repository.getAllLogsOnce()
-                        startExport("codegrid_logs.csv", "text/csv") { ExportUtil.logsToCsv(logs) }
+                        startExport("codegrid_logs.csv") { out ->
+                            out.write(ExportUtil.logsToCsv(logs).toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }
+            )
+            SettingsRow(
+                icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                title = if (exportingBackup) "正在打包备份…" else "导出完整备份（含照片 ZIP）",
+                subtitle = "商品 + 流水 + 封面照片打成一个压缩包，换手机迁移用",
+                onClick = {
+                    if (exportingBackup) return@SettingsRow
+                    exportingBackup = true
+                    val name = BackupUtil.suggestedFileName()
+                    scope.launch {
+                        val items = viewModel.repository.getAllItemsOnce()
+                        val logs = viewModel.repository.getAllLogsOnce()
+                        // 先在缓存目录打好 ZIP，再交给系统保存器写出去
+                        try {
+                            val tmp = withContext(Dispatchers.IO) {
+                                val file = java.io.File(context.cacheDir, "backup_export.zip")
+                                file.outputStream().use { out ->
+                                    BackupUtil.exportBackup(context, items, logs, out)
+                                }
+                                file
+                            }
+                            startExport(name) { out ->
+                                tmp.inputStream().use { input -> input.copyTo(out) }
+                                tmp.delete()
+                            }
+                        } catch (e: Exception) {
+                            exportingBackup = false
+                            messageDialog = "打包备份失败：${e.message}"
+                        }
+                    }
+                }
+            )
+            SettingsRow(
+                icon = { Icon(Icons.Rounded.Upload, contentDescription = null) },
+                title = if (importingBackup) "正在导入…" else "导入备份（ZIP）",
+                subtitle = "选择之前导出的备份压缩包，恢复商品、流水与照片",
+                onClick = {
+                    if (importingBackup) return@SettingsRow
+                    try {
+                        importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "无法打开文件选择器：${e.message}", Toast.LENGTH_LONG).show()
                     }
                 }
             )
             SettingsRow(
                 icon = null,
-                title = "导出完整备份 JSON",
-                subtitle = "商品 + 流水完整数据备份",
+                title = "导出完整备份 JSON（不含照片）",
+                subtitle = "仅商品 + 流水文本数据，适合排查问题",
                 onClick = {
                     scope.launch {
                         val items = viewModel.repository.getAllItemsOnce()
                         val logs = viewModel.repository.getAllLogsOnce()
-                        startExport("codegrid_backup.json", "application/json") {
-                            ExportUtil.backupToJson(items, logs)
+                        startExport("codegrid_backup.json") { out ->
+                            out.write(ExportUtil.backupToJson(items, logs).toByteArray(Charsets.UTF_8))
                         }
                     }
                 }
@@ -312,6 +399,41 @@ fun SettingsScreen(
             title = { Text("提示") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { messageDialog = null }) { Text("确定") } }
+        )
+    }
+
+    pendingImport?.let { result ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("确认导入备份？") },
+            text = {
+                Text(
+                    "将用备份里的 ${result.items.size} 件商品、${result.logs.size} 条流水和 ${result.coverCount} 张封面" +
+                        "替换本机现有全部数据，导入后无法撤销。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                viewModel.repository.replaceAll(result.items, result.logs)
+                            }
+                            Toast.makeText(
+                                context,
+                                "导入完成：${result.items.size} 件商品 · ${result.coverCount} 张照片",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } catch (e: Exception) {
+                            messageDialog = "写入数据失败：${e.message}"
+                        }
+                    }
+                }) { Text("确认导入") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) { Text("取消") }
+            }
         )
     }
 

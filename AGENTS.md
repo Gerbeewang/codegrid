@@ -77,3 +77,4 @@
 - 外观模式：`ThemeMode`（SYSTEM/LIGHT/DARK/GLASS）+ 玻璃透明度（0–80，默认 30）存 DataStore；玻璃模式用渐变背景 + 半透明白色表面，卡片需 `glassBorder(shape)` 且玻璃模式下 elevation 设为 0（否则透明背景上出现双层矩形）。
 - 文字自适应：按钮/标签/标题等固定文案统一用 `AutoSizeText`（基于 `rememberTextMeasurer` 二分缩字号，Compose 1.7 无 TextAutoSize），同组按钮传相同 `sizeReferenceText` 共享字号；副标题等可接受一行的长文案设 `maxLines = 1` 避免难看的换行。
 - 应用图标源文件 SVG 在桌面，各密度 mipmap PNG 与此处一致；自适应图标背景色 `#070D22`。
+- 备份迁移：`BackupUtil` 负责 ZIP（`backup.json` + `covers/`）导出与导入；封面在 ZIP 中只存文件名，导入时写到新设备 `filesDir/covers/` 并重建路径；`StockRepository.replaceAll` 在单事务内整体替换数据。
