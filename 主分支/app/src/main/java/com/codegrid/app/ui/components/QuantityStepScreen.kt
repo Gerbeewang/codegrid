@@ -89,16 +89,20 @@ fun QuantityStepScreen(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
+        AutoSizeText(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
         )
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            maxLines = 2,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
         )
 
@@ -115,14 +119,15 @@ fun QuantityStepScreen(
         } else {
             Spacer(Modifier.height(12.dp))
         }
-        Text(
+        AutoSizeText(
             text = displayName.ifBlank {
                 if (barcode.isNotBlank()) "条码 …${barcode.takeLast(4)}" else "未命名商品"
             },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
         )
         if (barcode.isNotBlank()) {
             Text(
@@ -154,7 +159,12 @@ fun QuantityStepScreen(
                         .height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("$n", fontSize = 16.sp)
+                    AutoSizeText(
+                        text = "$n",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -237,7 +247,13 @@ fun QuantityStepScreen(
                 .height(56.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
-            Text(confirmLabel, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            AutoSizeText(
+                text = confirmLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp),
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

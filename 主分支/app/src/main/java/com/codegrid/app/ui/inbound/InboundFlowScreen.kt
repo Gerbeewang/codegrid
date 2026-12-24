@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.codegrid.app.data.Item
 import com.codegrid.app.data.StockRepository
 import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.ui.components.QuantityStepScreen
 import com.codegrid.app.ui.components.displayName
 import com.codegrid.app.ui.scanner.BarcodeScannerPreview
@@ -231,11 +232,13 @@ fun InboundFlowScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
                     }
-                    Text(
+                    AutoSizeText(
                         text = "入库 · 扫码",
                         color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -296,16 +299,29 @@ fun InboundFlowScreen(
                                     .height(52.dp),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("重新扫码")
+                                AutoSizeText(
+                                    text = "重新扫码",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center,
+                                    sizeReferenceText = "下一步：拍封面"
+                                )
                             }
                             Button(
                                 onClick = { step = InboundStep.PHOTO },
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1.4f)
                                     .height(52.dp),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("下一步：拍封面", fontWeight = FontWeight.SemiBold)
+                                AutoSizeText(
+                                    text = "下一步：拍封面",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center,
+                                    sizeReferenceText = "下一步：拍封面"
+                                )
                             }
                         }
                     }
@@ -331,11 +347,13 @@ fun InboundFlowScreen(
                         Icon(Icons.Rounded.ArrowBack, contentDescription = "返回扫码", tint = Color.White)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        AutoSizeText(
                             text = "入库 · 拍封面",
                             color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = "第 2 步 / 3 · " + if (barcode.isBlank()) "无条码商品" else barcode,
@@ -381,7 +399,11 @@ fun InboundFlowScreen(
                         ) {
                             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("相册")
+                            AutoSizeText(
+                                text = "相册",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
                         }
                         Button(
                             onClick = {
@@ -400,7 +422,12 @@ fun InboundFlowScreen(
                         ) {
                             Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (capturing) "保存中…" else "拍照", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            AutoSizeText(
+                                text = if (capturing) "保存中…" else "拍照",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
                     }
                     if (existingItem != null) {

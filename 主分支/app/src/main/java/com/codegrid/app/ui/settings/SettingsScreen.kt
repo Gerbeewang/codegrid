@@ -57,6 +57,7 @@ import com.codegrid.app.ui.theme.glassBorder
 import com.codegrid.app.settings.AppSettings
 import com.codegrid.app.settings.ThemeMode
 import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.update.AppUpdater
 import com.codegrid.app.update.UpdateInstaller
 import com.codegrid.app.util.ExportUtil
@@ -378,7 +379,9 @@ private fun AppearanceSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(10.dp))
-        // 两行两列，避免「跟随系统」「透明玻璃」文字被挤换行
+        // 两行两列，避免「跟随系统」「透明玻璃」文字被挤换行；
+        // 四个选项用同一段参考文字测量，字号保持一致
+        val longestModeLabel = remember { ThemeMode.entries.maxByOrNull { it.label.length }?.label.orEmpty() }
         ThemeMode.entries.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -389,11 +392,13 @@ private fun AppearanceSection(
                         selected = themeMode == mode,
                         onClick = { onSelectMode(mode) },
                         label = {
-                            Text(
+                            AutoSizeText(
                                 text = mode.label,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 maxLines = 1,
-                                softWrap = false
+                                sizeReferenceText = longestModeLabel
                             )
                         },
                         modifier = Modifier.weight(1f)

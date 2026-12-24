@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.ui.theme.LocalIsGlassTheme
 import com.codegrid.app.ui.theme.glassBorder
 
@@ -114,12 +115,21 @@ private fun BigActionButton(
                 modifier = Modifier.size(56.dp)
             )
             Column {
-                Text(text = title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                AutoSizeText(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(4.dp))
-                Text(
+                AutoSizeText(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor.copy(alpha = 0.8f)
+                    color = contentColor.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    sizeReferenceText = "扫码 → 拍封面 → 填数量 → 确认",
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

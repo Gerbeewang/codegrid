@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.codegrid.app.data.Item
 import com.codegrid.app.data.StockLog
 import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.ui.components.CoverImage
 import com.codegrid.app.ui.components.displayName
 import com.codegrid.app.util.CoverStore
@@ -276,7 +277,13 @@ fun ItemDetailScreen(
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("保存修改", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                AutoSizeText(
+                    text = "保存修改",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
 
             Spacer(Modifier.height(24.dp))

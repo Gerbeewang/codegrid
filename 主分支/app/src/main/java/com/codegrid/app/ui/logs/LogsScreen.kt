@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.codegrid.app.data.StockLog
 import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.ui.components.CoverImage
 import com.codegrid.app.ui.components.displayName
 import com.codegrid.app.util.ExportUtil
@@ -126,17 +127,20 @@ private fun LogRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            AutoSizeText(
                 text = displayName(log.itemNameSnapshot, log.itemBarcodeSnapshot),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(2.dp))
-            Text(
+            AutoSizeText(
                 text = "${ExportUtil.actionLabel(log.action)} ${if (log.delta >= 0) "+" else ""}${log.delta} · 余 ${log.stockAfter}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth()
             )
             Text(
                 text = ExportUtil.formatTime(log.createdAt),

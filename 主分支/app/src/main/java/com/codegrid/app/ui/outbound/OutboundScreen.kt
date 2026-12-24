@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import com.codegrid.app.data.Item
 import com.codegrid.app.data.StockRepository
 import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.ui.components.CoverImage
 import com.codegrid.app.ui.components.displayName
 import com.codegrid.app.ui.scanner.BarcodeScannerPreview
@@ -148,9 +149,10 @@ fun OutboundScreen(
                     color = Color.Black.copy(alpha = 0.45f),
                     contentColor = Color.White
                 ) {
-                    Text(
+                    AutoSizeText(
                         text = "连续扫码出库模式",
                         style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
@@ -242,16 +244,20 @@ private fun OutboundBanner(
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                AutoSizeText(
                     text = displayName(item.name, item.barcode),
                     color = MaterialTheme.colorScheme.onPrimary,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Text(
+                AutoSizeText(
                     text = "库存 -1（剩余：$stock）",
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

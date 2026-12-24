@@ -50,12 +50,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codegrid.app.data.Item
 import com.codegrid.app.data.StockRepository
 import com.codegrid.app.ui.AppViewModel
+import com.codegrid.app.ui.components.AutoSizeText
 import com.codegrid.app.ui.components.CoverImage
 import com.codegrid.app.ui.components.StockBadge
 import com.codegrid.app.ui.components.StockInputDialog
@@ -158,7 +158,7 @@ fun ShelfScreen(
                 FilterChip(
                     selected = filter == option,
                     onClick = { filter = option },
-                    label = { Text(option.label) }
+                    label = { Text(option.label, maxLines = 1, softWrap = false) }
                 )
             }
         }
@@ -286,22 +286,24 @@ private fun ShelfItemCard(
             }
 
             Spacer(Modifier.height(8.dp))
-            Text(
+            AutoSizeText(
                 text = displayName(item.name, item.barcode),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 2.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
             )
             if (item.barcode != null) {
-                Text(
+                AutoSizeText(
                     text = item.barcode,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 1.dp)
                 )
             }
 
