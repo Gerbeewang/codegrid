@@ -7,6 +7,7 @@ import com.codegrid.app.CodeGridApp
 import com.codegrid.app.data.Item
 import com.codegrid.app.data.StockLog
 import com.codegrid.app.data.StockRepository
+import com.codegrid.app.settings.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -39,6 +40,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val gridColumns: StateFlow<Int> = settings.gridColumns
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 2)
+
+    val themeMode: StateFlow<ThemeMode> = settings.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
+
+    val glassTransparency: StateFlow<Int> = settings.glassTransparency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 30)
 
     val versionName: String
         get() = com.codegrid.app.BuildConfig.VERSION_NAME

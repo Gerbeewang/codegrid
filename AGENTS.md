@@ -74,3 +74,4 @@
 - 开源协议为 MIT + NO CLAUDE License（MITNC-1.0，SPDX `LicenseRef-MITNC-1.0`），全文在 `主分支/LICENSE`；根目录 `README.md` 为仓库入口页。
 - 拍照识别商品名：入库拍照后由 `ProductNameRecognizer`（ML Kit `text-recognition-chinese:16.0.1`，离线 bundled）做 OCR，再由 `ProductNameGuesser` 打分挑出最像商品名的一行，自动填入数量页名称框；用户手动改过不会被覆盖。
 - Release 包按 ABI 拆分（arm64-v8a / armeabi-v7a + universal），`dist/CodeGrid-<ver>.apk` 取 arm64-v8a 版（约 22MB），满足真机安装。
+- 外观模式：`ThemeMode`（SYSTEM/LIGHT/DARK/GLASS）+ 玻璃透明度（0–80，默认 30）存 DataStore；玻璃模式用渐变背景 + 半透明白色表面，卡片需 `glassBorder(shape)` 且玻璃模式下 elevation 设为 0（否则透明背景上出现双层矩形）。

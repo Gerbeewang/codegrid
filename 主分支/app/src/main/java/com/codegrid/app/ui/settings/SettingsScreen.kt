@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,13 +29,16 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +50,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.codegrid.app.ui.theme.LocalIsGlassTheme
+import com.codegrid.app.ui.theme.glassBorder
+import com.codegrid.app.settings.AppSettings
+import com.codegrid.app.settings.ThemeMode
 import com.codegrid.app.ui.AppViewModel
 import com.codegrid.app.update.AppUpdater
 import com.codegrid.app.update.UpdateInstaller
@@ -71,6 +80,8 @@ fun SettingsScreen(
     val sound by viewModel.soundEnabled.collectAsStateWithLifecycle()
     val vibrate by viewModel.vibrateEnabled.collectAsStateWithLifecycle()
     val gridColumns by viewModel.gridColumns.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val glassTransparency by viewModel.glassTransparency.collectAsStateWithLifecycle()
 
     var showThresholdDialog by remember { mutableStateOf(false) }
     var messageDialog by remember { mutableStateOf<String?>(null) }
@@ -131,6 +142,22 @@ fun SettingsScreen(
                 title = "出入库流水",
                 subtitle = "查看全部操作记录，支持撤销",
                 onClick = onOpenLogs
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 外观
+        SettingsCard {
+            AppearanceSection(
+                themeMode = themeMode,
+                glassTransparency = glassTransparency,
+                onSelectMode = { mode ->
+                    scope.launch { viewModel.settings.setThemeMode(mode) }
+                },
+                onTransparencyChange = { value ->
+                    scope.launch { viewModel.settings.setGlassTransparency(value) }
+                }
             )
         }
 
@@ -327,12 +354,97 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun AppearanceSection(
+    themeMode: ThemeMode,
+    glassTransparency: Int,
+    onSelectMode: (ThemeMode) -> Unit,
+    onTransparencyChange: (Int) -> Unit
+) {
+    var sliderValue by remember(themeMode) { mutableStateOf(glassTransparency.toFloat()) }
+    // 拖动过程中先更新本地状态，松手后才写入 DataStore，避免频繁落盘和界面闪烁
+    LaunchedEffect(glassTransparency) {
+        sliderValue = glassTransparency.toFloat()
+    }
+
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(
+            text = "外观模式",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = "深色 / 浅色 / 透明玻璃（可拉透明度）/ 跟随系统",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        // 两行两列，避免「跟随系统」「透明玻璃」文字被挤换行
+        ThemeMode.entries.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                pair.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode == mode,
+                        onClick = { onSelectMode(mode) },
+                        label = {
+                            Text(
+                                text = mode.label,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        if (themeMode == ThemeMode.GLASS) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "玻璃透明度",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${sliderValue.toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = sliderValue,
+                onValueChange = { sliderValue = it },
+                onValueChangeFinished = { onTransparencyChange(sliderValue.toInt()) },
+                valueRange = AppSettings.MIN_GLASS_TRANSPARENCY.toFloat()..AppSettings.MAX_GLASS_TRANSPARENCY.toFloat(),
+                steps = 0,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "越大越透明，0% 为不透明玻璃；松手自动保存",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassBorder(shape),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsGlassTheme.current) 0.dp else 1.dp)
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) { content() }
     }

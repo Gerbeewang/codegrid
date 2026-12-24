@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import com.codegrid.app.ui.theme.LocalIsGlassTheme
+import com.codegrid.app.ui.theme.glassBorder
 
 /**
  * 出入库合并页：两个大按钮。
@@ -39,6 +41,7 @@ fun InOutScreen(
     onInbound: () -> Unit,
     onOutbound: () -> Unit
 ) {
+    val glass = LocalIsGlassTheme.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -59,8 +62,9 @@ fun InOutScreen(
             icon = Icons.Rounded.Login,
             title = "入库",
             subtitle = "扫码 → 拍封面 → 填数量 → 确认",
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = if (glass) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+            contentColor = if (glass) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
+            glass = glass,
             onClick = onInbound
         )
         Spacer(Modifier.height(18.dp))
@@ -70,6 +74,7 @@ fun InOutScreen(
             subtitle = "连续扫码，扫一件扣一件",
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            glass = glass,
             onClick = onOutbound
         )
     }
@@ -82,16 +87,19 @@ private fun BigActionButton(
     subtitle: String,
     containerColor: Color,
     contentColor: Color,
+    glass: Boolean,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(24.dp)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .height(150.dp)
+            .glassBorder(shape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (glass) 0.dp else 2.dp)
     ) {
         Row(
             modifier = Modifier

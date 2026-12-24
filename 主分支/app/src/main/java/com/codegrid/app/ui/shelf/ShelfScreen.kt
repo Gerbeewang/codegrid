@@ -60,6 +60,8 @@ import com.codegrid.app.ui.components.CoverImage
 import com.codegrid.app.ui.components.StockBadge
 import com.codegrid.app.ui.components.StockInputDialog
 import com.codegrid.app.ui.components.displayName
+import com.codegrid.app.ui.theme.LocalIsGlassTheme
+import com.codegrid.app.ui.theme.glassBorder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
@@ -249,12 +251,14 @@ private fun ShelfItemCard(
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
+    val shape = RoundedCornerShape(18.dp)
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .glassBorder(shape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = shape,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsGlassTheme.current) 0.dp else 1.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {

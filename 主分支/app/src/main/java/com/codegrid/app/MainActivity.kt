@@ -4,11 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.codegrid.app.ui.AppNavigation
+import com.codegrid.app.ui.AppViewModel
 import com.codegrid.app.ui.theme.CodeGridTheme
 
 class MainActivity : ComponentActivity() {
@@ -17,13 +17,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CodeGridTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AppNavigation()
-                }
+            val viewModel: AppViewModel = viewModel()
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val glassTransparency by viewModel.glassTransparency.collectAsStateWithLifecycle()
+            CodeGridTheme(
+                mode = themeMode,
+                glassTransparency = glassTransparency
+            ) {
+                AppNavigation(viewModel = viewModel)
             }
         }
     }
