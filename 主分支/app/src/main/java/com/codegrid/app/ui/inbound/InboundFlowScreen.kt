@@ -135,8 +135,7 @@ fun InboundFlowScreen(
         if (clean.isEmpty() || scanningLocked) return
         scanningLocked = true
         scope.launch {
-            // 已归档（库存归零自动移除）的商品也按老商品处理，补货后自动恢复上架
-            val item = viewModel.repository.findAnyByBarcode(clean)
+            val item = viewModel.repository.findByBarcode(clean)
             if (item != null) {
                 viewModel.feedback.success(sound, vibrate)
                 existingItem = item
@@ -286,9 +285,9 @@ fun InboundFlowScreen(
                             showManualDialog = false
                             val manualCode = manualBarcode.trim()
                             scope.launch {
-                                // 手动输入条码也可能命中已有或已归档商品
+                                // 手动输入条码也可能命中已有商品
                                 val item = if (manualCode.isEmpty()) null
-                                    else viewModel.repository.findAnyByBarcode(manualCode)
+                                    else viewModel.repository.findByBarcode(manualCode)
                                 existingItem = item
                                 barcode = manualCode
                                 coverPath = null

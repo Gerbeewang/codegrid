@@ -53,7 +53,7 @@ import com.codegrid.app.ui.scanner.rememberCameraPermission
 
 /**
  * 出库页（全屏）：进入即连续扫码核销。
- * - 有库存：自动 -1，写入出库流水，底部浮条提示；若扣完库存归零，商品自动从货架移除
+ * - 有库存：自动 -1，写入出库流水，底部浮条提示；扣完库存归零的商品保留在「已售罄」栏目
  * - 库存为 0：错误震动 + 弹窗（强行扣减 / 前往补货 / 取消）
  * - 不存在：错误震动 + 提示
  * 同一条码 1.8 秒防抖，避免一秒内误扣多次。
@@ -75,7 +75,6 @@ fun OutboundScreen(
     var busy by remember { mutableStateOf(false) }
     var bannerItem by remember { mutableStateOf<Item?>(null) }
     var bannerStock by remember { mutableStateOf(0) }
-    var bannerRemoved by remember { mutableStateOf(false) }
     var zeroStockItem by remember { mutableStateOf<Item?>(null) }
 
     LaunchedEffect(Unit) {
@@ -121,7 +120,6 @@ fun OutboundScreen(
                                                 viewModel.feedback.beep(sound, vibrate)
                                                 bannerItem = result.item
                                                 bannerStock = result.item.stock
-                                                bannerRemoved = result.item.stock <= 0
                                                 lastScannedAt = System.currentTimeMillis()
                                             }
                                         }
@@ -163,7 +161,6 @@ fun OutboundScreen(
                 OutboundBanner(
                     item = item,
                     stock = bannerStock,
-                    removed = bannerRemoved,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(16.dp)
@@ -199,7 +196,6 @@ fun OutboundScreen(
                             viewModel.feedback.beep(sound, vibrate)
                             bannerItem = result.item
                             bannerStock = result.item.stock
-                            bannerRemoved = result.item.stock <= 0
                             lastScannedAt = System.currentTimeMillis()
                         } else if (result is StockRepository.OpResult.Error) {
                             Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
@@ -224,7 +220,6 @@ fun OutboundScreen(
 private fun OutboundBanner(
     item: Item,
     stock: Int,
-    removed: Boolean,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -254,11 +249,7 @@ private fun OutboundBanner(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (removed) {
-                        "库存 -1（已归零，商品已从货架移除）"
-                    } else {
-                        "库存 -1（剩余：$stock）"
-                    },
+                    text = "库存 -1（剩余：$stock）",
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
                     fontSize = 14.sp
                 )

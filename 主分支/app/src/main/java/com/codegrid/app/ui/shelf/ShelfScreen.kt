@@ -66,7 +66,8 @@ import kotlinx.coroutines.launch
 private enum class ShelfFilter(val label: String) {
     ALL("全部"),
     IN_STOCK("现货"),
-    LOW("低库存")
+    LOW("低库存"),
+    SOLD_OUT("已售罄")
 }
 
 @Composable
@@ -94,7 +95,8 @@ fun ShelfScreen(
             when (filter) {
                 ShelfFilter.ALL -> true
                 ShelfFilter.IN_STOCK -> item.stock > 0
-                ShelfFilter.LOW -> item.stock < threshold
+                ShelfFilter.LOW -> item.stock > 0 && item.stock < threshold
+                ShelfFilter.SOLD_OUT -> item.stock <= 0
             }
         }
     }
@@ -195,7 +197,6 @@ fun ShelfScreen(
                         onClick = { onOpenItem(item.id) },
                         onStockClick = { editingStockItem = item },
                         onDecrement = {
-                            // 扣减到 0 时商品会自动从货架归档移除
                             if (item.stock <= 0) {
                                 Toast.makeText(context, "库存已为 0", Toast.LENGTH_SHORT).show()
                             } else {
@@ -203,8 +204,6 @@ fun ShelfScreen(
                                     val result = viewModel.repository.changeStockById(item.id, -1)
                                     if (result is StockRepository.OpResult.Error) {
                                         Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
-                                    } else if (result is StockRepository.OpResult.Ok && result.item.stock <= 0) {
-                                        Toast.makeText(context, "库存归零，已从货架移除", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }

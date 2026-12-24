@@ -68,6 +68,6 @@
 - 应用内「检查更新」指向 GitHub 仓库 `Gerbeewang/codegrid`（`AppUpdater.REPO`）；发新版必须建 Release 并上传 `.apk` 附件，tag 用 `vX.Y.Z`。
 - 本机没有 Android Studio / 模拟器时，用 `JAVA_HOME=~/.local/opt/jdk17/Contents/Home ANDROID_HOME=~/.local/opt/android-sdk ./gradlew assembleDebug` 验证编译，JDK/SDK 装在 `~/.local/opt/`。
 - 请作者喝咖啡二维码资源在 `app/src/main/res/drawable-nodpi/qr_wechat_pay.jpg` 与 `qr_alipay.jpg`。
-- 库存归零语义：库存 ≤ 0 自动归档（`Item.deleted = true`，不出现在货架与常规查询中）；再次入库同条码或撤销流水使库存恢复正数时自动重新上架；数据库当前为 version 2（`MIGRATION_1_2` 增加 `deleted` 列）。
+- 库存归零语义：库存为 0 的商品**不删除、不下架**，保留在货架并通过「已售罄」筛选查看（v0.1.0 的设计，用户明确要求保持）；数据库 version 2 的 `deleted` 列仅为兼容已装 v0.1.1 的设备保留，恒为 0，不再参与查询过滤。
 - 底部导航为 3 Tab：货架 / 出入库 / 设置；入库为三步向导（扫码 → 自动拍照 → 数量确认），出库进入即连续扫码。
 - 本地打 release 包用 `JAVA_HOME=~/.local/opt/jdk17/Contents/Home ANDROID_HOME=~/.local/opt/android-sdk GRADLE_USER_HOME=~/.gradle ./gradlew assembleRelease`，产物复制到 `主分支/dist/CodeGrid-<versionName>.apk` 并生成 `.sha256.txt`（`dist/` 已 gitignore）。
