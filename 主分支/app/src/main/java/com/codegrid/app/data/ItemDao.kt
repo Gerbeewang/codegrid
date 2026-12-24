@@ -10,10 +10,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ItemDao {
 
-    @Query("SELECT * FROM items ORDER BY updatedAt DESC")
+    /**
+     * 货架按创建时间倒序排列（新建的在前），并在同一时间戳下用 id 兜底。
+     * 不能按 updatedAt 排序：增减库存会刷新 updatedAt，导致点 +/- 时卡片跳位置。
+     */
+    @Query("SELECT * FROM items ORDER BY createdAt DESC, id DESC")
     fun observeAll(): Flow<List<Item>>
 
-    @Query("SELECT * FROM items ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM items ORDER BY createdAt DESC, id DESC")
     suspend fun getAllOnce(): List<Item>
 
     @Query("SELECT * FROM items WHERE id = :id")
