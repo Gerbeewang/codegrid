@@ -75,3 +75,5 @@
 - 拍照识别商品名：入库拍照后由 `ProductNameRecognizer`（ML Kit `text-recognition-chinese:16.0.1`，离线 bundled）做 OCR，再由 `ProductNameGuesser` 打分挑出最像商品名的一行，自动填入数量页名称框；用户手动改过不会被覆盖。
 - Release 包按 ABI 拆分（arm64-v8a / armeabi-v7a + universal），`dist/CodeGrid-<ver>.apk` 取 arm64-v8a 版（约 22MB），满足真机安装。
 - 外观模式：`ThemeMode`（SYSTEM/LIGHT/DARK/GLASS）+ 玻璃透明度（0–80，默认 30）存 DataStore；玻璃模式用渐变背景 + 半透明白色表面，卡片需 `glassBorder(shape)` 且玻璃模式下 elevation 设为 0（否则透明背景上出现双层矩形）。
+- 文字自适应：按钮/标签/标题等固定文案统一用 `AutoSizeText`（基于 `rememberTextMeasurer` 二分缩字号，Compose 1.7 无 TextAutoSize），同组按钮传相同 `sizeReferenceText` 共享字号；副标题等可接受一行的长文案设 `maxLines = 1` 避免难看的换行。
+- 应用图标源文件 SVG 在桌面，各密度 mipmap PNG 与此处一致；自适应图标背景色 `#070D22`。
