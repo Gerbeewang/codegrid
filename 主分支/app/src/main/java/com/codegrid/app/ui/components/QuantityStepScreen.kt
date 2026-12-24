@@ -1,5 +1,6 @@
 package com.codegrid.app.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,20 +10,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,11 +35,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codegrid.app.util.ProductNameRecognizer
 
 /**
  * 入库向导的第 3 步：选择入库数量并确认。
  *
  * 新 SKU 时展示刚拍好的封面、条码与可选名称输入框；
+ * 封面图会自动做离线 OCR，尝试把商品名填进输入框（识别错了直接改）。
  * 老 SKU 补货时展示已有封面、名称与当前库存。
  */
 @Composable
@@ -47,13 +54,32 @@ fun QuantityStepScreen(
     currentStock: Int?,
     initialQuantity: Int,
     confirmLabel: String,
+    autoRecognizeName: Boolean = true,
     onConfirm: (quantity: Int, customName: String?) -> Unit
 ) {
     var quantityText by remember { mutableStateOf(initialQuantity.toString()) }
     var customName by remember { mutableStateOf("") }
+    var recognizing by remember { mutableStateOf(false) }
+    var recognizeTick by remember { mutableStateOf(0) }
+    var userEditedName by remember { mutableStateOf(false) }
     val parsed = quantityText.toIntOrNull()
     val valid = parsed != null && parsed > 0
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+
+    // 新商品建档：封面保存好后自动跑离线 OCR，猜一个商品名填进输入框。
+    // 用户手动改过名称后不再覆盖；点输入框右侧「识别」可手动重试。
+    LaunchedEffect(coverPath, autoRecognizeName, recognizeTick) {
+        if (!autoRecognizeName || currentStock != null) return@LaunchedEffect
+        val path = coverPath ?: return@LaunchedEffect
+        if (recognizeTick == 0 && customName.isNotBlank()) return@LaunchedEffect
+        recognizing = true
+        val guessed = ProductNameRecognizer.recognizeName(context, path)
+        recognizing = false
+        if (guessed != null && !userEditedName) {
+            customName = guessed
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -143,12 +169,50 @@ fun QuantityStepScreen(
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = customName,
-                onValueChange = { customName = it },
-                label = { Text("商品名称（选填）") },
-                placeholder = { Text("留空时显示条码后 4 位") },
+                onValueChange = {
+                    customName = it
+                    userEditedName = true
+                },
+                label = { Text(if (recognizing) "正在识别商品名称…" else "商品名称（选填）") },
+                placeholder = {
+                    Text(if (recognizing) "离线识别中" else "留空时显示条码后 4 位")
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                trailingIcon = {
+                    if (recognizing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else if (coverPath != null && !recognizing) {
+                        Text(
+                            text = "重新识别",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .padding(end = 10.dp)
+                                .clickable {
+                                    userEditedName = false
+                                    recognizeTick++
+                                }
+                        )
+                    }
+                },
+                supportingText = if (currentStock == null) {
+                    {
+                        Text(
+                            if (recognizing) {
+                                "已拍照，正在离线识别封面上的文字"
+                            } else if (customName.isNotBlank() && !userEditedName) {
+                                "根据封面文字自动识别，识别不准可直接修改"
+                            } else {
+                                "留空时显示条码后 4 位，可手动填写或修改"
+                            }
+                        )
+                    }
+                } else null
             )
         }
 
@@ -159,7 +223,7 @@ fun QuantityStepScreen(
                 focusManager.clearFocus()
                 parsed?.let { onConfirm(it, if (currentStock == null) customName else null) }
             },
-            enabled = valid,
+            enabled = valid && !recognizing,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),

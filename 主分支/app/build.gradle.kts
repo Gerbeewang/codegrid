@@ -23,8 +23,8 @@ android {
         applicationId = "com.codegrid.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.2.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -78,6 +78,15 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    // 真机只装 arm 架构，去掉 x86/x86_64 模拟器原生库，显著减小 APK 体积
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
+    }
 }
 
 dependencies {
@@ -105,6 +114,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // 离线文字识别（中文 + 拉丁），拍照后自动识别商品名称
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
