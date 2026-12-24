@@ -1,16 +1,16 @@
 package com.codegrid.app.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Login
-import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Login
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -18,20 +18,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.navigation.NavType
-import com.codegrid.app.ui.inbound.InboundScreen
-import com.codegrid.app.ui.inbound.NewItemScreen
+import com.codegrid.app.ui.inbound.InboundFlowScreen
+import com.codegrid.app.ui.inout.InOutScreen
 import com.codegrid.app.ui.item.ItemDetailScreen
 import com.codegrid.app.ui.logs.LogsScreen
 import com.codegrid.app.ui.outbound.OutboundScreen
@@ -39,7 +38,7 @@ import com.codegrid.app.ui.settings.SettingsScreen
 import com.codegrid.app.ui.shelf.ShelfScreen
 import com.codegrid.app.ui.support.SupportScreen
 
-/** 底部导航的 4 个 Tab。 */
+/** 底部导航的 3 个 Tab：货架 / 出入库 / 设置。 */
 enum class MainTab(
     val route: String,
     val label: String,
@@ -47,19 +46,17 @@ enum class MainTab(
     val unselectedIcon: ImageVector
 ) {
     SHELF("shelf", "货架", Icons.Rounded.Inventory2, Icons.Outlined.Inventory2),
-    INBOUND("inbound", "入库", Icons.Rounded.Login, Icons.Outlined.Login),
-    OUTBOUND("outbound", "出库", Icons.Rounded.Logout, Icons.Outlined.Logout),
+    INOUT("inout", "出入库", Icons.Rounded.SwapVert, Icons.Outlined.SwapVert),
     SETTINGS("settings", "设置", Icons.Rounded.Settings, Icons.Outlined.Settings)
 }
 
 const val ROUTE_ITEM_DETAIL = "item/{itemId}"
-const val ROUTE_NEW_ITEM = "new_item?barcode={barcode}"
 const val ROUTE_LOGS = "logs"
 const val ROUTE_SUPPORT = "support"
+const val ROUTE_INBOUND_FLOW = "inbound_flow"
+const val ROUTE_OUTBOUND_FLOW = "outbound_flow"
 
 fun itemDetailRoute(itemId: Long) = "item/$itemId"
-fun newItemRoute(barcode: String?) =
-    if (barcode.isNullOrBlank()) "new_item" else "new_item?barcode=${android.net.Uri.encode(barcode)}"
 
 @Composable
 fun AppNavigation(
@@ -101,7 +98,7 @@ fun AppNavigation(
             startDestination = MainTab.SHELF.route
         ) {
             composable(MainTab.SHELF.route) {
-                androidx.compose.foundation.layout.Box(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = bottomBarHeight)
@@ -112,33 +109,21 @@ fun AppNavigation(
                     )
                 }
             }
-            composable(MainTab.INBOUND.route) {
-                androidx.compose.foundation.layout.Box(
+            composable(MainTab.INOUT.route) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = bottomBarHeight)
+                        .statusBarsPadding()
                 ) {
-                    InboundScreen(
-                        viewModel = viewModel,
-                        onCreateNew = { barcode -> navController.navigate(newItemRoute(barcode)) },
-                        onOpenItem = { id -> navController.navigate(itemDetailRoute(id)) }
-                    )
-                }
-            }
-            composable(MainTab.OUTBOUND.route) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomBarHeight)
-                ) {
-                    OutboundScreen(
-                        viewModel = viewModel,
-                        onGoInbound = { navigateToTab(navController, MainTab.INBOUND.route) }
+                    InOutScreen(
+                        onInbound = { navController.navigate(ROUTE_INBOUND_FLOW) },
+                        onOutbound = { navController.navigate(ROUTE_OUTBOUND_FLOW) }
                     )
                 }
             }
             composable(MainTab.SETTINGS.route) {
-                androidx.compose.foundation.layout.Box(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = bottomBarHeight)
@@ -150,6 +135,23 @@ fun AppNavigation(
                     )
                 }
             }
+            composable(ROUTE_INBOUND_FLOW) {
+                InboundFlowScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onFinished = { navController.popBackStack() }
+                )
+            }
+            composable(ROUTE_OUTBOUND_FLOW) {
+                OutboundScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onGoInbound = {
+                        navController.popBackStack()
+                        navController.navigate(ROUTE_INBOUND_FLOW)
+                    }
+                )
+            }
             composable(
                 route = ROUTE_ITEM_DETAIL,
                 arguments = listOf(navArgument("itemId") { type = NavType.LongType })
@@ -158,23 +160,6 @@ fun AppNavigation(
                 ItemDetailScreen(
                     viewModel = viewModel,
                     itemId = itemId,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-            composable(
-                route = ROUTE_NEW_ITEM,
-                arguments = listOf(
-                    navArgument("barcode") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                )
-            ) { entry ->
-                val barcode = entry.arguments?.getString("barcode")
-                NewItemScreen(
-                    viewModel = viewModel,
-                    initialBarcode = barcode,
                     onBack = { navController.popBackStack() }
                 )
             }

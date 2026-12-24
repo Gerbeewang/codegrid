@@ -14,9 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.codegrid.app.data.Item
 import com.codegrid.app.data.StockRepository
 import com.codegrid.app.ui.AppViewModel
@@ -44,19 +50,18 @@ import com.codegrid.app.ui.components.displayName
 import com.codegrid.app.ui.scanner.BarcodeScannerPreview
 import com.codegrid.app.ui.scanner.CameraPermissionGuide
 import com.codegrid.app.ui.scanner.rememberCameraPermission
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
- * 出库页：连续扫码核销。
- * - 有库存：自动 -1，写入出库流水，底部浮条提示
- * - 库存为 0：错误震动 + 弹窗（强行扣减 / 前往补货）
+ * 出库页（全屏）：进入即连续扫码核销。
+ * - 有库存：自动 -1，写入出库流水，底部浮条提示；若扣完库存归零，商品自动从货架移除
+ * - 库存为 0：错误震动 + 弹窗（强行扣减 / 前往补货 / 取消）
  * - 不存在：错误震动 + 提示
  * 同一条码 1.8 秒防抖，避免一秒内误扣多次。
  */
 @Composable
 fun OutboundScreen(
     viewModel: AppViewModel,
+    onBack: () -> Unit = {},
     onGoInbound: () -> Unit = {}
 ) {
     val permission = rememberCameraPermission()
@@ -70,6 +75,7 @@ fun OutboundScreen(
     var busy by remember { mutableStateOf(false) }
     var bannerItem by remember { mutableStateOf<Item?>(null) }
     var bannerStock by remember { mutableStateOf(0) }
+    var bannerRemoved by remember { mutableStateOf(false) }
     var zeroStockItem by remember { mutableStateOf<Item?>(null) }
 
     LaunchedEffect(Unit) {
@@ -90,9 +96,7 @@ fun OutboundScreen(
                 modifier = Modifier.fillMaxSize(),
                 onBarcodeScanned = { raw ->
                     val code = raw.trim()
-                    if (code.isBlank() || busy) {
-                        // 忽略
-                    } else {
+                    if (code.isNotBlank() && !busy) {
                         val now = System.currentTimeMillis()
                         val debounced = code == lastBarcode && now - lastScannedAt < 1800L
                         if (!debounced) {
@@ -117,7 +121,7 @@ fun OutboundScreen(
                                                 viewModel.feedback.beep(sound, vibrate)
                                                 bannerItem = result.item
                                                 bannerStock = result.item.stock
-                                                // 延长同条码冷却，避免弹窗期间重复触发
+                                                bannerRemoved = result.item.stock <= 0
                                                 lastScannedAt = System.currentTimeMillis()
                                             }
                                         }
@@ -131,20 +135,27 @@ fun OutboundScreen(
                 }
             )
 
-            // 顶部说明
-            Surface(
+            // 顶部返回 + 标题
+            Row(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp),
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.5f),
-                contentColor = Color.White
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "连续扫码出库模式",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.Black.copy(alpha = 0.45f),
+                    contentColor = Color.White
+                ) {
+                    Text(
+                        text = "连续扫码出库模式",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
             }
 
             // 底部醒目浮条
@@ -152,6 +163,7 @@ fun OutboundScreen(
                 OutboundBanner(
                     item = item,
                     stock = bannerStock,
+                    removed = bannerRemoved,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(16.dp)
@@ -162,6 +174,11 @@ fun OutboundScreen(
                 state = permission,
                 description = "出库扫码需要相机权限"
             )
+            Box(modifier = Modifier.padding(8.dp)) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+                }
+            }
         }
     }
 
@@ -182,6 +199,7 @@ fun OutboundScreen(
                             viewModel.feedback.beep(sound, vibrate)
                             bannerItem = result.item
                             bannerStock = result.item.stock
+                            bannerRemoved = result.item.stock <= 0
                             lastScannedAt = System.currentTimeMillis()
                         } else if (result is StockRepository.OpResult.Error) {
                             Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
@@ -206,6 +224,7 @@ fun OutboundScreen(
 private fun OutboundBanner(
     item: Item,
     stock: Int,
+    removed: Boolean,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -235,7 +254,11 @@ private fun OutboundBanner(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "库存 -1（剩余：$stock）",
+                    text = if (removed) {
+                        "库存 -1（已归零，商品已从货架移除）"
+                    } else {
+                        "库存 -1（剩余：$stock）"
+                    },
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
                     fontSize = 14.sp
                 )

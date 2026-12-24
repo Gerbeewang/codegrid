@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material3.Button
@@ -91,7 +92,9 @@ fun CameraPermissionGuide(
             imageVector = Icons.Rounded.CameraAlt,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.padding(bottom = 16.dp)
+            modifier = Modifier
+                .size(56.dp)
+                .padding(bottom = 8.dp)
         )
         Text(
             text = description,
