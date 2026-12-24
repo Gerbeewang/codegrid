@@ -26,6 +26,7 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
@@ -38,20 +39,26 @@ class CameraScannerController internal constructor() {
     internal var imageCapture: ImageCapture? = null
     internal var onCaptured: ((Bitmap?) -> Unit)? = null
 
-    /** 触发一次拍照。必须在主线程调用。 */
+    /** 主线程执行器：拍照回调统一回到主线程，避免后台线程改 Compose 状态。 */
+    internal var mainExecutor: Executor? = null
+
+    private val workerExecutor: Executor by lazy { Executors.newSingleThreadExecutor() }
+
+    /** 触发一次拍照。必须在主线程调用；相机尚未绑定完成时返回 false。 */
     fun capture(): Boolean {
         val capture = imageCapture ?: return false
+        val main = mainExecutor ?: return false
         capture.takePicture(
-            Executors.newSingleThreadExecutor(),
+            workerExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
                     val bitmap = imageProxyToBitmap(image)
                     image.close()
-                    onCaptured?.invoke(bitmap)
+                    main.execute { onCaptured?.invoke(bitmap) }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
-                    onCaptured?.invoke(null)
+                    main.execute { onCaptured?.invoke(null) }
                 }
             }
         )
@@ -60,8 +67,14 @@ class CameraScannerController internal constructor() {
 }
 
 @Composable
-fun rememberCameraScannerController(): CameraScannerController =
-    remember { CameraScannerController() }
+fun rememberCameraScannerController(): CameraScannerController {
+    val context = LocalContext.current
+    return remember {
+        CameraScannerController().apply {
+            mainExecutor = ContextCompat.getMainExecutor(context)
+        }
+    }
+}
 
 /**
  * CameraX 实时扫码预览 + ML Kit 条形码识别 + 拍照。
@@ -80,6 +93,7 @@ fun BarcodeScannerPreview(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    controller?.mainExecutor = ContextCompat.getMainExecutor(context)
     val currentOnScanned = rememberUpdatedCallback(onBarcodeScanned)
     val currentScanning = rememberUpdatedBool(scanning)
     val executor = remember { Executors.newSingleThreadExecutor() }

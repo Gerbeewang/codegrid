@@ -1,5 +1,6 @@
 package com.codegrid.app.ui.inbound
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,16 +60,16 @@ import com.codegrid.app.ui.scanner.CameraPermissionGuide
 import com.codegrid.app.ui.scanner.rememberCameraPermission
 import com.codegrid.app.ui.scanner.rememberCameraScannerController
 import com.codegrid.app.util.CoverStore
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 入库向导（全屏）：进入即扫码 → 自动调用相机拍照 → 选择数量 → 确认入库。
+ * 入库向导（全屏）：扫码 → 拍封面 → 确认数量，三个独立步骤。
  *
- * - 扫到新条码：自动拍照（可重拍 / 相册选图）→ 数量 + 名称 → 新建商品并入库
- * - 扫到老条码：自动拍照（可跳过，沿用原封面）→ 数量 → 补货
- * - 无条码商品：点「无条码？手动输入」进入手动流程（条码可留空）
- * - 每一步都可返回上一步，重新扫码 / 重拍
+ * - 第 1 步「扫码」：镜头识别条码后停顿一下，点「下一步」进入拍照（避免扫码和拍照挤在一起）；
+ *   无条码商品点「无条码？手动输入」。
+ * - 第 2 步「拍封面」：画面稳定后由用户点「拍照」按下快门，可相册选图；老商品也可沿用原封面。
+ * - 第 3 步「确认数量」：输入数量（新商品自动 OCR 识别名称，可修改），确认入库。
+ * 每一步都能返回上一步重来。
  */
 private enum class InboundStep { SCAN, PHOTO, QUANTITY }
 
@@ -89,29 +92,38 @@ fun InboundFlowScreen(
     var coverPath by remember { mutableStateOf<String?>(null) }
     var scanningLocked by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var capturing by remember { mutableStateOf(false) }
     var showManualDialog by remember { mutableStateOf(false) }
     var manualBarcode by remember { mutableStateOf("") }
-    var photoTick by remember { mutableStateOf(0) }
 
     // 首次进入自动申请相机权限
     LaunchedEffect(Unit) {
         if (!permission.granted && !permission.askedOnce) permission.request()
     }
 
-    // 收到相机回调的 Bitmap 后压缩保存为封面并进入数量步骤
-    fun onPhotoCaptured(bitmap: android.graphics.Bitmap?) {
+    // 收到相机回调（已在主线程）后压缩保存为封面并进入数量步骤
+    fun onPhotoCaptured(bitmap: Bitmap?) {
+        capturing = false
         if (bitmap == null) {
             Toast.makeText(context, "拍照失败，请重试", Toast.LENGTH_SHORT).show()
             return
         }
         val saved = CoverStore.saveFromBitmap(context, bitmap)
         if (saved == null) {
-            Toast.makeText(context, "照片保存失败", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "照片保存失败，请重试", Toast.LENGTH_SHORT).show()
             return
         }
         coverPath?.let { CoverStore.deleteCover(it) }
         coverPath = saved
         step = InboundStep.QUANTITY
+    }
+
+    // 拍照步骤就绪后绑定回调
+    LaunchedEffect(step) {
+        if (step == InboundStep.PHOTO) {
+            capturing = false
+            cameraController.onCaptured = { bitmap -> onPhotoCaptured(bitmap) }
+        }
     }
 
     // 相册选图（拍照步骤的备选）
@@ -145,21 +157,7 @@ fun InboundFlowScreen(
             }
             barcode = clean
             coverPath = null
-            photoTick = 0
-            step = InboundStep.PHOTO
             scanningLocked = false
-        }
-    }
-
-    // 进入拍照步骤：等相机管线就绪后自动拍一张
-    LaunchedEffect(step, photoTick) {
-        if (step == InboundStep.PHOTO && permission.granted) {
-            cameraController.onCaptured = { bitmap -> onPhotoCaptured(bitmap) }
-            // 等预览与 ImageCapture 绑定完成
-            delay(700)
-            if (step == InboundStep.PHOTO) {
-                cameraController.capture()
-            }
         }
     }
 
@@ -205,17 +203,22 @@ fun InboundFlowScreen(
         }
     }
 
-    when (step) {
-        // ---------- 第 1 步：扫码 ----------
-        InboundStep.SCAN -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (permission.granted) {
-                    BarcodeScannerPreview(
-                        modifier = Modifier.fillMaxSize(),
-                        scanning = true,
-                        onBarcodeScanned = { handleBarcode(it) }
-                    )
-                } else {
+    Box(modifier = Modifier.fillMaxSize()) {
+
+        // 相机预览跨步骤复用：同一套相机管线，只在扫码步骤开启识别
+        if (step != InboundStep.QUANTITY && permission.granted) {
+            BarcodeScannerPreview(
+                modifier = Modifier.fillMaxSize(),
+                controller = cameraController,
+                scanning = step == InboundStep.SCAN,
+                onBarcodeScanned = { handleBarcode(it) }
+            )
+        }
+
+        when (step) {
+            // ---------- 第 1 步：扫码 ----------
+            InboundStep.SCAN -> {
+                if (!permission.granted) {
                     CameraPermissionGuide(state = permission, description = "入库扫码需要相机权限")
                 }
 
@@ -240,80 +243,78 @@ fun InboundFlowScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .padding(vertical = 14.dp),
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "将条形码对准取景框，扫到后自动进入拍照",
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
-                    )
-                    TextButton(onClick = {
-                        manualBarcode = ""
-                        showManualDialog = true
-                    }) {
-                        Text("无条码？手动输入", color = Color.White)
+                    if (barcode.isBlank()) {
+                        Text(
+                            text = "第 1 步 / 3 · 将条形码对准取景框",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        TextButton(onClick = {
+                            manualBarcode = ""
+                            showManualDialog = true
+                        }) {
+                            Text("无条码？手动输入", color = Color.White)
+                        }
+                    } else {
+                        Text(
+                            text = if (existingItem != null) "已扫到商品 · 补货入库" else "已扫到新条码",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = barcode,
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (existingItem != null) {
+                            Text(
+                                text = "${displayName(existingItem!!.name, existingItem!!.barcode)} · 当前库存 ${existingItem!!.stock}",
+                                color = Color.White.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    barcode = ""
+                                    existingItem = null
+                                    scanningLocked = false
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("重新扫码")
+                            }
+                            Button(
+                                onClick = { step = InboundStep.PHOTO },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("下一步：拍封面", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             }
 
-            if (showManualDialog) {
-                AlertDialog(
-                    onDismissRequest = { showManualDialog = false },
-                    title = { Text("手动输入条码") },
-                    text = {
-                        Column {
-                            Text(
-                                text = "无条码商品可直接留空，或输入自定义条码/编号",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = manualBarcode,
-                                onValueChange = { manualBarcode = it },
-                                label = { Text("条码 / 编号（可留空）") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            showManualDialog = false
-                            val manualCode = manualBarcode.trim()
-                            scope.launch {
-                                // 手动输入条码也可能命中已有商品
-                                val item = if (manualCode.isEmpty()) null
-                                    else viewModel.repository.findByBarcode(manualCode)
-                                existingItem = item
-                                barcode = manualCode
-                                coverPath = null
-                                photoTick = 0
-                                step = InboundStep.PHOTO
-                            }
-                        }) { Text("下一步") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showManualDialog = false }) { Text("取消") }
-                    }
-                )
-            }
-        }
-
-        // ---------- 第 2 步：自动拍照 ----------
-        InboundStep.PHOTO -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (permission.granted) {
-                    BarcodeScannerPreview(
-                        modifier = Modifier.fillMaxSize(),
-                        controller = cameraController,
-                        scanning = false,
-                        onBarcodeScanned = {}
-                    )
-                } else {
+            // ---------- 第 2 步：拍封面 ----------
+            InboundStep.PHOTO -> {
+                if (!permission.granted) {
                     CameraPermissionGuide(state = permission, description = "入库拍照需要相机权限")
                 }
 
@@ -324,9 +325,10 @@ fun InboundFlowScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = {
+                        capturing = false
                         step = InboundStep.SCAN
                     }) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "重新扫码", tint = Color.White)
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "返回扫码", tint = Color.White)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -336,7 +338,7 @@ fun InboundFlowScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (barcode.isBlank()) "无条码商品" else barcode,
+                            text = "第 2 步 / 3 · " + if (barcode.isBlank()) "无条码商品" else barcode,
                             color = Color.White.copy(alpha = 0.75f),
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -348,36 +350,24 @@ fun InboundFlowScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.5f))
-                        .padding(14.dp),
+                        .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = if (existingItem != null)
-                            "自动拍照中…可重拍或沿用原封面"
+                            "把商品放在取景框里，点下方按钮拍照；也可沿用原封面"
                         else
-                            "自动拍照中…可重拍或从相册选择",
+                            "把商品放在取景框里，点下方按钮拍照；也可从相册选择",
                         color = Color.White,
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilledTonalButton(
-                            onClick = {
-                                photoTick++
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text("重拍")
-                        }
                         FilledTonalButton(
                             onClick = {
                                 pickImage.launch(
@@ -386,36 +376,103 @@ fun InboundFlowScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(52.dp),
+                                .height(54.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text("相册选图")
+                            Spacer(Modifier.width(6.dp))
+                            Text("相册")
+                        }
+                        Button(
+                            onClick = {
+                                if (capturing) return@Button
+                                capturing = true
+                                if (!cameraController.capture()) {
+                                    capturing = false
+                                    Toast.makeText(context, "相机还没准备好，请再试一次", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            enabled = permission.granted && !capturing,
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(54.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (capturing) "保存中…" else "拍照", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (existingItem != null) {
-                        TextButton(onClick = { step = InboundStep.QUANTITY }) {
+                        TextButton(onClick = {
+                            capturing = false
+                            step = InboundStep.QUANTITY
+                        }) {
                             Text("沿用原封面，下一步", color = Color.White)
                         }
                     }
                 }
             }
+
+            // ---------- 第 3 步：数量 + 确认 ----------
+            InboundStep.QUANTITY -> {
+                val item = existingItem
+                QuantityStepScreen(
+                    title = if (item != null) "补货入库" else "新建商品入库",
+                    subtitle = if (item != null) "老商品补货，确认入库数量" else "新商品建档，确认初始入库数量",
+                    coverPath = coverPath ?: item?.coverPath,
+                    displayName = item?.let { displayName(it.name, it.barcode) }.orEmpty(),
+                    barcode = barcode,
+                    currentStock = item?.stock,
+                    initialQuantity = 1,
+                    confirmLabel = "确认入库",
+                    onRetakePhoto = {
+                        step = InboundStep.PHOTO
+                    },
+                    onConfirm = { quantity, customName -> confirmQuantity(quantity, customName) }
+                )
+            }
         }
 
-        // ---------- 第 3 步：数量 + 确认 ----------
-        InboundStep.QUANTITY -> {
-            val item = existingItem
-            QuantityStepScreen(
-                title = if (item != null) "补货入库" else "新建商品入库",
-                subtitle = if (item != null) "老商品补货，确认入库数量" else "新商品建档，确认初始入库数量",
-                coverPath = coverPath ?: item?.coverPath,
-                displayName = item?.let { displayName(it.name, it.barcode) }.orEmpty(),
-                barcode = barcode,
-                currentStock = item?.stock,
-                initialQuantity = 1,
-                confirmLabel = "确认入库",
-                onConfirm = { quantity, customName -> confirmQuantity(quantity, customName) }
+        if (showManualDialog) {
+            AlertDialog(
+                onDismissRequest = { showManualDialog = false },
+                title = { Text("手动输入条码") },
+                text = {
+                    Column {
+                        Text(
+                            text = "无条码商品可直接留空，或输入自定义条码/编号",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = manualBarcode,
+                            onValueChange = { manualBarcode = it },
+                            label = { Text("条码 / 编号（可留空）") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showManualDialog = false
+                        val manualCode = manualBarcode.trim()
+                        scope.launch {
+                            // 手动输入条码也可能命中已有商品
+                            val item = if (manualCode.isEmpty()) null
+                                else viewModel.repository.findByBarcode(manualCode)
+                            existingItem = item
+                            barcode = manualCode
+                            coverPath = null
+                            step = InboundStep.PHOTO
+                        }
+                    }) { Text("下一步") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showManualDialog = false }) { Text("取消") }
+                }
             )
         }
     }

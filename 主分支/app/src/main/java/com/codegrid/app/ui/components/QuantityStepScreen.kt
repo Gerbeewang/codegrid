@@ -19,6 +19,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ fun QuantityStepScreen(
     initialQuantity: Int,
     confirmLabel: String,
     autoRecognizeName: Boolean = true,
+    onRetakePhoto: (() -> Unit)? = null,
     onConfirm: (quantity: Int, customName: String?) -> Unit
 ) {
     var quantityText by remember { mutableStateOf(initialQuantity.toString()) }
@@ -106,7 +108,13 @@ fun QuantityStepScreen(
             modifier = Modifier.size(180.dp),
             corner = 20.dp
         )
-        Spacer(Modifier.height(12.dp))
+        if (onRetakePhoto != null) {
+            TextButton(onClick = onRetakePhoto) {
+                Text("重拍封面")
+            }
+        } else {
+            Spacer(Modifier.height(12.dp))
+        }
         Text(
             text = displayName.ifBlank {
                 if (barcode.isNotBlank()) "条码 …${barcode.takeLast(4)}" else "未命名商品"
