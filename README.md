@@ -7,4 +7,4 @@
 
 ## 开源协议
 
-本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/LICENSE)（SPDX：`LicenseRef-MITNC-1.0`），全文见 [`主分支/LICENSE`](主分支/LICENSE)。
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/LICENSE)（SPDX：`LicenseRef-MITNC-1.0`），全文见 [`LICENSE`](LICENSE)。
