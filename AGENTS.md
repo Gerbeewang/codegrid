@@ -71,3 +71,4 @@
 - 库存归零语义：库存为 0 的商品**不删除、不下架**，保留在货架并通过「已售罄」筛选查看（v0.1.0 的设计，用户明确要求保持）；数据库 version 2 的 `deleted` 列仅为兼容已装 v0.1.1 的设备保留，恒为 0，不再参与查询过滤。
 - 底部导航为 3 Tab：货架 / 出入库 / 设置；入库为三步向导（扫码 → 自动拍照 → 数量确认），出库进入即连续扫码。
 - 本地打 release 包用 `JAVA_HOME=~/.local/opt/jdk17/Contents/Home ANDROID_HOME=~/.local/opt/android-sdk GRADLE_USER_HOME=~/.gradle ./gradlew assembleRelease`，产物复制到 `主分支/dist/CodeGrid-<versionName>.apk` 并生成 `.sha256.txt`（`dist/` 已 gitignore）。
+- 开源协议为 MIT + NO CLAUDE License（MITNC-1.0，SPDX `LicenseRef-MITNC-1.0`），全文在 `主分支/LICENSE`；根目录 `README.md` 为仓库入口页。

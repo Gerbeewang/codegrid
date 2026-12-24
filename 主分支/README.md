@@ -112,4 +112,4 @@ cd 主分支
 
 ## 开源协议
 
-MIT License
+[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/LICENSE)（SPDX：`LicenseRef-MITNC-1.0`，详见仓库根目录 [`LICENSE`](../LICENSE)）
